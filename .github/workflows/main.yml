@@ -1,9 +1,10 @@
 name: Lomba Aggregator & Validator Pipeline
 
 on:
-  schedule:
-    # 23:59 WIB (UTC+7) = 16:59 UTC
-    - cron: '59 16 * * *'
+  # Scheduled run disabled: the scraper now ingests into Cloudflare D1 via
+  # .github/workflows/scrape.yml. Trigger manually only if needed.
+  # schedule:
+  #   - cron: '59 16 * * *'
   workflow_dispatch:
 
 concurrency:

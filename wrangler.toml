@@ -1,0 +1,13 @@
+name = "competition-hub"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "competition-hub"
+database_id = "7cb029e6-61c2-4e63-9129-8a7ebef5de1f"

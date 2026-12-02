@@ -8,3 +8,8 @@ __pycache__/
 .ruff_cache/
 data/latest_scraped_output.json
 logs/
+
+node_modules/
+.wrangler/
+.dev.vars
+dist/

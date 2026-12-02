@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Competition Hub — Admin</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 1.5rem; }
+      h1 { font-size: 1.25rem; }
+      .filters { display: flex; gap: .5rem; margin-bottom: 1rem; }
+      input, select, button { font: inherit; padding: .4rem .6rem; border: 1px solid #9995; border-radius: 6px; background: transparent; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid #8883; vertical-align: top; }
+      .row-actions { display: flex; gap: .3rem; }
+      .ok { color: #2a7; } .no { color: #c44; } .muted { color: #888; }
+      .msg { margin: .5rem 0; }
+      .empty, .error { padding: 2rem; text-align: center; color: #888; }
+      .skeleton { height: 1rem; background: #8882; border-radius: 4px; margin: .3rem 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Admin — kurasi lomba</h1>
+
+    <form id="login" hidden>
+      <input id="password" type="password" placeholder="Admin password" autocomplete="current-password" />
+      <button>Masuk</button>
+      <div class="msg no" id="login-error"></div>
+    </form>
+
+    <div id="panel" hidden>
+      <div class="filters">
+        <select id="status">
+          <option value="">Semua status</option>
+          <option value="baru">Baru</option>
+          <option value="disetujui">Disetujui</option>
+          <option value="ditolak">Ditolak</option>
+        </select>
+        <button id="reload">Muat ulang</button>
+        <button id="logout">Keluar</button>
+      </div>
+      <div id="state"></div>
+      <table id="table" hidden>
+        <thead><tr>
+          <th>Judul</th><th>Penyelenggara</th><th>Deadline</th><th>School</th>
+          <th>IG</th><th>Status</th><th>Aksi</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+      async function refresh() {
+        const res = await fetch("/api/admin/session");
+        const { authed } = await res.json();
+        $("login").hidden = authed;
+        $("panel").hidden = !authed;
+        if (authed) load();
+      }
+
+      $("login").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const res = await fetch("/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: $("password").value }),
+        });
+        if (res.ok) { $("login-error").textContent = ""; $("password").value = ""; refresh(); }
+        else $("login-error").textContent = "Password salah.";
+      });
+
+      $("logout").addEventListener("click", async () => {
+        await fetch("/api/admin/logout", { method: "POST" });
+        refresh();
+      });
+
+      async function load() {
+        const params = new URLSearchParams();
+        if ($("status").value) params.set("status", $("status").value);
+        $("state").innerHTML = '<div class="skeleton"></div>'.repeat(4);
+        $("table").hidden = true;
+        let items;
+        try {
+          const res = await fetch("/api/admin/competitions?" + params);
+          if (!res.ok) throw new Error(res.status);
+          ({ items } = await res.json());
+        } catch {
+          $("state").innerHTML = '<div class="error">Gagal memuat. <button onclick="load()">Coba lagi</button></div>';
+          return;
+        }
+        if (!items.length) {
+          $("state").innerHTML = '<div class="empty">Belum ada data.</div>';
+          $("rows").innerHTML = "";
+          return;
+        }
+        $("state").innerHTML = "";
+        $("table").hidden = false;
+        $("rows").innerHTML = items.map((c) => `<tr data-id="${esc(c.id)}">
+          <td>${esc(c.title)}</td><td>${esc(c.organizer)}</td>
+          <td>${esc(c.deadline ?? "—")}</td><td>${esc(c.school)}</td>
+          <td><input class="ig" value="${esc(c.ig_handle ?? "")}" placeholder="@handle" size="12" /></td>
+          <td>${esc(c.status)}</td>
+          <td>
+            <div class="row-actions">
+              <button class="approve" ${c.status === "disetujui" ? "disabled" : ""}>Setujui</button>
+              <button class="reject" ${c.status === "ditolak" ? "disabled" : ""}>Tolak</button>
+              <button class="save-ig">Simpan IG</button>
+            </div>
+          </td>
+        </tr>`).join("");
+      }
+
+      async function patch(id, body) {
+        const res = await fetch("/api/admin/competitions/" + encodeURIComponent(id), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (res.status === 401) { refresh(); return; }
+        load();
+      }
+
+      $("rows").addEventListener("click", (e) => {
+        const row = e.target.closest("tr");
+        if (!row) return;
+        const id = row.dataset.id;
+        if (e.target.classList.contains("approve")) patch(id, { status: "disetujui" });
+        if (e.target.classList.contains("reject")) patch(id, { status: "ditolak" });
+        if (e.target.classList.contains("save-ig")) patch(id, { ig_handle: row.querySelector(".ig").value.trim() });
+      });
+
+      $("status").addEventListener("change", load);
+      $("reload").addEventListener("click", load);
+      refresh();
+    </script>
+  </body>
+</html>

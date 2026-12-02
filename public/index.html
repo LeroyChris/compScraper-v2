@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Competition Hub</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 1.5rem; }
+      h1 { font-size: 1.25rem; margin: 0 0 1rem; }
+      .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+      input, select, button { font: inherit; padding: .4rem .6rem; border: 1px solid #9995; border-radius: 6px; background: transparent; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid #8883; vertical-align: top; }
+      th { position: sticky; top: 0; background: Canvas; }
+      a { color: inherit; }
+      .meta { color: #888; margin-top: 1rem; font-size: .85rem; }
+      .empty, .error { padding: 2rem; text-align: center; color: #888; }
+      .skeleton { height: 1rem; background: #8882; border-radius: 4px; margin: .3rem 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Competition Hub</h1>
+    <div class="filters">
+      <select id="school">
+        <option value="">Semua School</option>
+        <option>SEN</option><option>SBE</option><option>SCD</option>
+        <option>SPE</option><option>SLA</option><option>UMUM</option>
+      </select>
+      <input id="q" placeholder="Cari judul / penyelenggara" />
+      <input id="deadline_from" type="date" title="Deadline minimal" />
+      <input id="deadline_to" type="date" title="Deadline maksimal" />
+      <button id="reload">Muat ulang</button>
+    </div>
+    <div id="state"></div>
+    <table id="table" hidden>
+      <thead><tr>
+        <th>ID</th><th>Judul</th><th>Penyelenggara</th><th>Lokasi</th><th>Biaya</th>
+        <th>Deadline</th><th>School</th><th>Daftar</th><th>Sumber</th><th>IG</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="meta" id="meta"></p>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const link = (url, label) => (url && url.startsWith("http") ? `<a href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : "—");
+
+      async function load() {
+        const params = new URLSearchParams();
+        for (const k of ["school", "q", "deadline_from", "deadline_to"]) if ($(k).value) params.set(k, $(k).value);
+        $("state").innerHTML = '<div class="skeleton"></div>'.repeat(4);
+        $("table").hidden = true;
+        try {
+          const res = await fetch("/api/competitions?" + params);
+          if (!res.ok) throw new Error(res.status);
+          const { items, total } = await res.json();
+          render(items, total);
+        } catch {
+          $("state").innerHTML = '<div class="error">Gagal memuat. <button onclick="load()">Coba lagi</button></div>';
+        }
+      }
+
+      function render(items, total) {
+        if (!items.length) {
+          $("state").innerHTML = '<div class="empty">Belum ada lomba.</div>';
+          $("meta").textContent = "";
+          return;
+        }
+        $("state").innerHTML = "";
+        $("table").hidden = false;
+        $("rows").innerHTML = items.map((c) => `<tr>
+          <td>${esc(c.id)}</td>
+          <td>${esc(c.title)}</td><td>${esc(c.organizer)}</td><td>${esc(c.location)}</td>
+          <td>${esc(c.fee)}</td><td>${esc(c.deadline ?? "—")}</td><td>${esc(c.school)}</td>
+          <td>${link(c.registration_url, "Daftar")}</td><td>${link(c.source_url, "Sumber")}</td>
+          <td>${c.ig_handle ? esc(c.ig_handle) : "—"}</td>
+        </tr>`).join("");
+        const last = items.map((c) => c.scraped_at).sort().pop();
+        $("meta").textContent = `${total} lomba · scrape terakhir ${last ? new Date(last).toLocaleString("id-ID") : "—"}`;
+      }
+
+      for (const k of ["school", "q", "deadline_from", "deadline_to"]) $(k).addEventListener("change", load);
+      $("q").addEventListener("input", debounce(load, 300));
+      $("reload").addEventListener("click", load);
+      function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
+      load();
+    </script>
+  </body>
+</html>
